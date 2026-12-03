@@ -509,6 +509,7 @@ export interface BootstrapData {
   mcp: {
     endpoint: string;
     token: string;
+    tokenSet?: boolean;
     toolsCount: number;
   };
 }

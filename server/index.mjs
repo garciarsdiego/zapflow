@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { db, getSetting, localDate, setSetting, uid } from './db.mjs';
+import { DATA_DIR, ensurePrivateDir, hardenDataTree } from './data-dir.mjs';
 import { handleInboundMessage, getAutoReplyConfig, saveAutoReplyConfig, pickRuleReply, pauseAutomation, resumeAutomation } from './inbound.mjs';
 import {
   securityHeadersMiddleware,
@@ -29,7 +30,7 @@ import {
   registerWhatsAppWebhookRoutes,
   getActiveWhatsAppProvider,
 } from './whatsapp-dispatcher.mjs';
-import { handleMcpRequest, MCP_TOOLS } from './mcp.mjs';
+import { handleMcpRequest, maskToken, MCP_TOOLS } from './mcp.mjs';
 import { generatePixCharge } from './pix.mjs';
 import { AUDIO_DIR, getVoiceConfig, getVoiceStudioStatus, synthesizeSpeech } from './voice.mjs';
 import { PUBLIC_API_CATALOG, enrichApiCatalog, getPublicApiAuditSummary } from './api-catalog.mjs';
@@ -71,21 +72,38 @@ app.use(express.json({ limit: '10mb', verify: captureTrackingBody }));
 registerAuthRoutes(app);
 app.use(requireAuthMiddleware);
 
-const MEDIA_DIR = path.resolve(__dirname, '..', 'data', 'media');
-fs.mkdirSync(MEDIA_DIR, { recursive: true });
+const MCP_DEFAULT_ENDPOINT = () => `http://127.0.0.1:${PORT}/mcp`;
+
+const MEDIA_DIR = path.join(DATA_DIR, 'media');
+ensurePrivateDir(MEDIA_DIR);
+// Instalação anterior criada com umask 002 deixa data/ e crm.sqlite legíveis por
+// outros usuários do host: corrige a árvore inteira no start.
+hardenDataTree(DATA_DIR);
 
 // --- MCP Endpoint (JSON-RPC 2.0 + Bearer token) ---
 app.post('/mcp', mcpRateLimiter, handleMcpRequest);
 app.get('/api/mcp/info', (_req, res) => {
+  // O valor completo do token só sai em POST /api/mcp/token: um GET de painel
+  // (ou um print/DEVtools) não carrega mais a credencial que dá poder total no CRM.
+  const raw = String(getSetting('mcp_token', '') || '');
+  res.setHeader('Cache-Control', 'no-store');
   res.json({
-    endpoint: `http://127.0.0.1:${PORT}/mcp`,
-    token: getSetting('mcp_token', ''),
+    endpoint: MCP_DEFAULT_ENDPOINT(),
+    token: maskToken(raw),
+    tokenSet: Boolean(raw),
     tools: MCP_TOOLS,
   });
+});
+app.post('/api/mcp/token', (_req, res) => {
+  // Sessão autenticada + POST (checagem de Origin do middleware): o valor completo
+  // sai sob demanda, para copiar no cliente MCP.
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ token: String(getSetting('mcp_token', '') || '') });
 });
 app.post('/api/mcp/rotate-token', (_req, res) => {
   const next = 'zfw_' + crypto.randomBytes(20).toString('hex');
   setSetting('mcp_token', next);
+  res.setHeader('Cache-Control', 'no-store');
   res.json({ token: next });
 });
 
@@ -279,6 +297,7 @@ app.get('/api/bootstrap', async (req, res) => {
     headers: JSON.parse(t.headers_json || '{}'),
   }));
   const aiCfg = getSetting('ai_config', {});
+  const mcpTokenRaw = String(getSetting('mcp_token', '') || '');
   const pixCfg = getSetting('pix_config', { key: '', merchantName: 'ZAPFLOW', city: 'SAO PAULO' });
   const voiceStatus = await getVoiceStudioStatus();
   const whatsappStatus = getWhatsAppStatus();
@@ -325,7 +344,7 @@ app.get('/api/bootstrap', async (req, res) => {
     consultAi: getConsultAiStatus(),
     systemConfig: readSystemConfig(),
     workspace: getSetting('workspace_profile', {}),
-    mcp: { endpoint: `http://127.0.0.1:${PORT}/mcp`, token: getSetting('mcp_token', ''), toolsCount: MCP_TOOLS.length },
+    mcp: { endpoint: MCP_DEFAULT_ENDPOINT(), token: maskToken(mcpTokenRaw), tokenSet: Boolean(mcpTokenRaw), toolsCount: MCP_TOOLS.length },
   });
 });
 

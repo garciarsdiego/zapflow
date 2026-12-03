@@ -3,9 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { db, getSetting, setSetting, uid } from './db.mjs';
+import { DATA_DIR, ensurePrivateDir, ensurePrivateFile } from './data-dir.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DATA_DIR = path.resolve(__dirname, '..', 'data');
 const KEY_FILE = path.join(DATA_DIR, '.secret.key');
 
 db.exec(`
@@ -21,7 +21,8 @@ db.exec(`
 `);
 
 function getMasterKey() {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
+  ensurePrivateDir(DATA_DIR);
+  ensurePrivateFile(KEY_FILE);
   if (fs.existsSync(KEY_FILE)) {
     const raw = fs.readFileSync(KEY_FILE, 'utf8').trim();
     if (raw.length === 64) return Buffer.from(raw, 'hex');
@@ -601,7 +602,7 @@ export function saveProfileAvatarFromDataUrl(dataUrl) {
     return { ok: false, status: 400, error: 'Conteúdo do arquivo não corresponde a uma imagem PNG, JPEG ou WebP válida.' };
   }
 
-  fs.mkdirSync(AVATARS_DIR, { recursive: true });
+  fs.mkdirSync(AVATARS_DIR, { recursive: true, mode: 0o700 });
   const filename = `profile_${crypto.randomBytes(10).toString('hex')}.${detected.ext}`;
   const dest = path.join(AVATARS_DIR, filename);
   fs.writeFileSync(dest, buf, { mode: 0o600 });

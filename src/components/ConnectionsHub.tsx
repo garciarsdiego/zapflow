@@ -145,7 +145,6 @@ type Props = {
   onSubTabChange: (next: SystemSubTab) => void;
   initialGroup?: string;
   data: BootstrapData;
-  mcpSnippet: string;
   refreshBootstrap: () => Promise<void>;
   onOpenOnboarding: () => void;
   onToast: (msg: string) => void;
@@ -216,7 +215,6 @@ export function ConnectionsHub({
   onSubTabChange,
   initialGroup,
   data,
-  mcpSnippet,
   refreshBootstrap,
   onOpenOnboarding,
   onToast,
@@ -231,6 +229,7 @@ export function ConnectionsHub({
   const [fieldValues, setFieldValues] = useState<Record<string, string | boolean>>({});
   const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [confirmRemoveProvider, setConfirmRemoveProvider] = useState(false);
+  const [mcpToken, setMcpToken] = useState('');
 
   // API keys state
   const [keys, setKeys] = useState<ApiKeyRow[]>([]);
@@ -377,6 +376,56 @@ export function ConnectionsHub({
 
   const copyText = async (text: string, label: string) => {
     onToast((await copyToClipboard(text)) ? `${label} copiado` : 'Não foi possível copiar');
+  };
+
+  // --- Token MCP ---
+  // O painel recebe só a versão mascarada; o valor completo é pedido sob demanda
+  // (POST /api/mcp/token) na hora de copiar ou revelar, para não ficar em toda carga.
+  const fetchMcpToken = async () => {
+    try {
+      const r = await fetch('/api/mcp/token', { method: 'POST' });
+      if (!r.ok) return '';
+      return String((await r.json())?.token || '');
+    } catch {
+      return '';
+    }
+  };
+  const copyMcpToken = async () => {
+    const token = mcpToken || (await fetchMcpToken());
+    if (!token) {
+      onToast('Não foi possível obter o token MCP');
+      return;
+    }
+    setMcpToken(token);
+    await copyText(token, 'Token MCP');
+  };
+  const mcpConfigSnippet = JSON.stringify(
+    {
+      mcpServers: {
+        'zapflow-crm': {
+          url: data.mcp.endpoint,
+          headers: { Authorization: 'Bearer ' + (mcpToken || '<TOKEN_MCP>') },
+        },
+      },
+    },
+    null,
+    2
+  );
+  const copyMcpConfig = async () => {
+    const token = mcpToken || (await fetchMcpToken());
+    if (!token) {
+      onToast('Não foi possível obter o token MCP');
+      return;
+    }
+    setMcpToken(token);
+    await copyText(
+      JSON.stringify(
+        { mcpServers: { 'zapflow-crm': { url: data.mcp.endpoint, headers: { Authorization: `Bearer ${token}` } } } },
+        null,
+        2
+      ),
+      'Configuração MCP'
+    );
   };
 
   // --- Connection Actions ---
@@ -1029,17 +1078,30 @@ export function ConnectionsHub({
                 <div className="sys-native-row">
                   <div>
                     <strong>Token MCP ({data.mcp.toolsCount} ferramentas expostas)</strong>
-                    <p className="mono">{data.mcp.token}</p>
+                    <p className="mono">{mcpToken || data.mcp.token || '—'}</p>
                   </div>
                   <div className="sys-detail-actions">
-                    <button type="button" className="btn" onClick={() => copyText(data.mcp.token, 'Token MCP')}>
+                    <button type="button" className="btn" onClick={copyMcpToken}>
                       <Copy size={14} /> Copiar token
                     </button>
                     <button
                       type="button"
                       className="btn"
                       onClick={async () => {
-                        await fetch('/api/mcp/rotate-token', { method: 'POST' });
+                        const token = mcpToken ? '' : await fetchMcpToken();
+                        setMcpToken(mcpToken ? '' : token);
+                        if (!mcpToken && !token) onToast('Não foi possível obter o token MCP');
+                      }}
+                    >
+                      <KeyRound size={14} /> {mcpToken ? 'Ocultar' : 'Revelar'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={async () => {
+                        const r = await fetch('/api/mcp/rotate-token', { method: 'POST' });
+                        const next = r.ok ? String((await r.json())?.token || '') : '';
+                        setMcpToken(next);
                         await refreshBootstrap();
                         onToast('Token MCP rotacionado');
                       }}
@@ -1048,7 +1110,12 @@ export function ConnectionsHub({
                     </button>
                   </div>
                 </div>
-                <pre className="sys-code-block">{mcpSnippet}</pre>
+                <pre className="sys-code-block">{mcpConfigSnippet}</pre>
+                <div className="sys-detail-actions">
+                  <button type="button" className="btn" onClick={copyMcpConfig}>
+                    <Copy size={13} /> Copiar config (com token)
+                  </button>
+                </div>
               </div>
             )}
 

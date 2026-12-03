@@ -9,7 +9,11 @@ const { api, base, stop } = await startTestServer();
 const chamar = (headers = {}, query = '') =>
   fetch(`${base}/mcp${query}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) });
 try {
-  const token = (await api('/api/mcp/info')).json.token;
+  const info = (await api('/api/mcp/info')).json;
+  const token = (await api('/api/mcp/token', { method: 'POST' })).json.token;
+  assert.ok(token, 'o admin pega o token completo sob demanda');
+  assert.notEqual(info.token, token, '/api/mcp/info não devolve o token completo');
+  assert.ok(String(info.token).includes('••'), '/api/mcp/info mostra o token mascarado');
   assert.equal((await chamar({ Authorization: `Bearer ${token}` })).status, 200, 'header continua funcionando');
   assert.equal((await chamar({}, `?token=${token}`)).status, 401, 'token na URL não é mais aceito');
 

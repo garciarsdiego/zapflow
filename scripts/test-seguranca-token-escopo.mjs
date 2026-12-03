@@ -7,8 +7,10 @@ import { startTestServer } from './lib/servidor-de-teste.mjs';
 
 const { api, base, stop } = await startTestServer();
 try {
-  const token = (await api('/api/mcp/info')).json.token;
+  const info = await api('/api/mcp/info');
+  const token = (await api('/api/mcp/token', { method: 'POST' })).json.token;
   assert.ok(token, 'o admin vê o token do MCP');
+  assert.notEqual(info.json.token, token, '/api/mcp/info só devolve o token mascarado');
   const comToken = (path, method = 'GET') => fetch(`${base}${path}`, { method, headers: { Authorization: `Bearer ${token}` } });
 
   for (const path of ['/api/system/connections', '/api/mcp/info', '/api/bootstrap']) {

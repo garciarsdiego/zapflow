@@ -7,6 +7,15 @@ import { moveKanbanCard } from './kanban.mjs';
 import { createMeeting, getAvailability } from './google-calendar.mjs';
 import { checkProductAvailability, listCatalogProducts } from './catalog-v3.mjs';
 
+// O token do MCP vai para o cliente MCP, não para toda página do painel: o painel
+// recebe só a versão mascarada e pede o valor completo no momento de copiar.
+export function maskToken(value) {
+  const raw = String(value || '');
+  if (!raw) return '';
+  if (raw.length <= 8) return '••••••••';
+  return `${raw.slice(0, 4)}••••••••${raw.slice(-4)}`;
+}
+
 export const MCP_TOOLS = [
   {
     name: 'list_contacts',

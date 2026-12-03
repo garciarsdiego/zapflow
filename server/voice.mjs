@@ -3,10 +3,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 import { getSetting, uid } from './db.mjs';
+import { ensurePrivateDir } from './data-dir.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const AUDIO_DIR = path.resolve(__dirname, '..', 'data', 'audio');
-fs.mkdirSync(AUDIO_DIR, { recursive: true });
+ensurePrivateDir(AUDIO_DIR);
 
 export const BUILTIN_VOICES = [
   { id: 'pt-BR-ThalitaMultilingualNeural', name: 'Thalita HD (Feminina · Natural PT-BR)' },

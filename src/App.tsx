@@ -1042,18 +1042,6 @@ export default function App() {
   const meta = tab === 'agents' && (agentsSubTab === 'agentes' || agentsSubTab === 'skills')
     ? { ...SCREEN_META[tab], title: 'Agentes' }
     : SCREEN_META[tab];
-  const mcpSnippet = JSON.stringify(
-    {
-      mcpServers: {
-        'zapflow-crm': {
-          url: data.mcp.endpoint,
-          headers: { Authorization: `Bearer ${data.mcp.token}` },
-        },
-      },
-    },
-    null,
-    2
-  );
 
   const consultaStage = tab === 'agents' && agentsSubTab === 'consulta';
   const agentsStage = tab === 'agents' && (agentsSubTab === 'agentes' || agentsSubTab === 'skills');
@@ -3177,7 +3165,6 @@ export default function App() {
             onSubTabChange={setSystemSubTab}
             initialGroup={systemGroup}
             data={data}
-            mcpSnippet={mcpSnippet}
             refreshBootstrap={loadBootstrap}
             onOpenOnboarding={() => {
               setOnboardingStart('perfil');

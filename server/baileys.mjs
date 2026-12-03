@@ -50,7 +50,7 @@ async function readIncomingMedia(m) {
     return { text: `📎 ${part.fileName || 'Arquivo'} (${mb} MB): grande demais, veja no celular`, hasText: false, meta: {} };
   }
   const buffer = await downloadMediaMessage(m, 'buffer', {});
-  fs.mkdirSync(MEDIA_DIR, { recursive: true });
+  fs.mkdirSync(MEDIA_DIR, { recursive: true, mode: 0o700 });
   const file = `wa_${String(m.key.id).replace(/[^\w-]/g, '')}.${EXT[mimetype.split(';')[0]] || 'bin'}`;
   fs.writeFileSync(path.join(MEDIA_DIR, file), buffer);
   const url = `/api/media/${file}`;
@@ -150,7 +150,7 @@ export async function connectWhatsApp() {
   if (status === 'connecting' || status === 'connected') {
     return getWhatsAppStatus();
   }
-  fs.mkdirSync(AUTH_DIR, { recursive: true });
+  fs.mkdirSync(AUTH_DIR, { recursive: true, mode: 0o700 });
   manualStop = false;
   status = 'connecting';
   qrDataUrl = null;

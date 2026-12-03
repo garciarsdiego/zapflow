@@ -1,15 +1,20 @@
 import { DatabaseSync } from 'node:sqlite';
 import crypto from 'node:crypto';
-import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { DATA_DIR, ensurePrivateDir, ensurePrivateFile } from './data-dir.mjs';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DATA_DIR = path.resolve(__dirname, '..', 'data');
-fs.mkdirSync(DATA_DIR, { recursive: true });
+ensurePrivateDir(DATA_DIR);
 
 export const DB_PATH = process.env.NODE_ENV === 'test' && process.env.ZAPFLOW_TEST_MEMORY === '1' ? ':memory:' : path.join(DATA_DIR, 'crm.sqlite');
 export const db = new DatabaseSync(DB_PATH);
+
+// Base de uma instalação anterior pode ter sido criada com umask permissivo (0644).
+// Antes de qualquer escrita, aperta crm.sqlite e os arquivos auxiliares do WAL.
+if (DB_PATH !== ':memory:') {
+  ensurePrivateFile(DB_PATH);
+  ensurePrivateFile(`${DB_PATH}-wal`);
+  ensurePrivateFile(`${DB_PATH}-shm`);
+}
 
 db.exec(`
   PRAGMA journal_mode = WAL;
