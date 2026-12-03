@@ -4,6 +4,7 @@
 .DS_Store
 .env
 .env.*
+!.env.example
 data
 dist
 node_modules

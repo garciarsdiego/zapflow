@@ -1,3 +1,5 @@
+// Primeiro import: precisa rodar antes de qualquer módulo ler process.env.
+import './env.mjs';
 import express from 'express';
 import crypto from 'node:crypto';
 import fs from 'node:fs';

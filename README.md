@@ -199,6 +199,28 @@ O servidor usa `HOST=0.0.0.0` por padrão e a porta `4180`. Para alterar:
 HOST=0.0.0.0 PORT=4180 npm start
 ```
 
+#### Arquivo `.env` (opcional)
+
+Em vez de repetir variáveis no comando, copie o modelo e descomente o que precisar:
+
+```bash
+cp .env.example .env
+```
+
+O `.env` é lido na raiz do projeto (ou no diretório de onde o `npm start` foi chamado). Variável já definida no shell, no Docker ou no systemd tem prioridade sobre o arquivo. O `.env` fica fora do git — nunca suba suas configurações locais.
+
+| Variável | Para quê | Padrão |
+| --- | --- | --- |
+| `PORT` / `HOST` | Porta e interface do painel | `4180` / `0.0.0.0` |
+| `TRUST_PROXY` | Quem pode mandar `X-Forwarded-*` | `loopback, linklocal, uniquelocal` |
+| `APP_URL` | Origem pública do painel (CORS/CSRF atrás de proxy) | o `Host` da requisição |
+| `TZ` | Fuso das datas e relatórios | o do sistema |
+| `TRACKING_PUBLIC_PORT` / `TRACKING_PUBLIC_HOST` | Listener separado só do coletor `/t/collect` | desligado / `127.0.0.1` |
+| `TRACKING_EVENT_SECRET` | Segredo do HMAC dos eventos assinados pelo SDK | vazio (só valida origem) |
+| `GOOGLE_CALENDAR_CLIENT_ID` / `_SECRET` / `_REDIRECT_URI` | Credenciais do Google Agenda sem colar no painel | vazio |
+
+Credenciais de WhatsApp, IA, Pix e APIs externas **não** vão no `.env`: elas ficam em **Configurações → Conexões**, salvas de forma criptografada no banco.
+
 ### Num servidor (VPS), use um domínio com HTTPS
 
 Abrir o ZapFlow por `http://IP-do-servidor:4180` funciona para dar uma olhada, mas o navegador bloqueia algumas coisas fora do HTTPS:
