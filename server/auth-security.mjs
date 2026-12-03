@@ -217,6 +217,46 @@ const apiRateLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 400 });
 // O /mcp fica fora da /api; sem limite, dava para testar tokens sem parar.
 export const mcpRateLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 120 });
 
+// Limite por conta, independente do IP. O limite por IP não segura ataque com
+// X-Forwarded-For trocado a cada tentativa: quando quem conecta é o proxy da
+// instalação (rede privada/loopback, o padrão do Docker e do Dokploy), o Express
+// confia no header e cada requisição vira um "IP" novo. A conta, porém, é sempre
+// a mesma — contar as falhas por e-mail fecha essa porta em qualquer topologia.
+// Só falha de senha conta, e o login certo zera o contador: quem sabe a senha
+// nunca é bloqueado pelas próprias tentativas anteriores.
+function createFailureLimiter({ windowMs, max }) {
+  const fails = new Map();
+  const recent = (now, key) => (fails.get(key) || []).filter((ts) => now - ts < windowMs);
+  return {
+    retryAfterSeconds(key) {
+      const now = Date.now();
+      const arr = recent(now, key);
+      if (!arr.length) {
+        fails.delete(key);
+        return 0;
+      }
+      fails.set(key, arr);
+      return arr.length >= max ? Math.max(1, Math.ceil((windowMs - (now - arr[0])) / 1000)) : 0;
+    },
+    fail(key) {
+      const now = Date.now();
+      const arr = recent(now, key);
+      arr.push(now);
+      fails.set(key, arr);
+      if (fails.size > 5000) {
+        for (const [k, v] of fails.entries()) {
+          if (!v.length || now - v[v.length - 1] >= windowMs) fails.delete(k);
+        }
+      }
+    },
+    clear(key) {
+      fails.delete(key);
+    },
+  };
+}
+
+const loginFailureLimiter = createFailureLimiter({ windowMs: 15 * 60 * 1000, max: 20 });
+
 // --- Security Headers Middleware ---
 export function securityHeadersMiddleware(req, res, next) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -489,11 +529,25 @@ export function registerAuthRoutes(app) {
     }
     const email = String(req.body?.email || '').trim().toLowerCase();
     const password = String(req.body?.password || '');
+    // Limite por conta: vale mesmo quando o atacante troca o X-Forwarded-For a
+    // cada tentativa e o limite por IP (acima) vê um "IP" novo sempre.
+    const accountKey = email || '(sem e-mail)';
+    const retrySec = loginFailureLimiter.retryAfterSeconds(accountKey);
+    if (retrySec) {
+      logAudit('login_blocked', req, email, 'Conta temporariamente bloqueada por falhas seguidas');
+      res.setHeader('Retry-After', String(retrySec));
+      return res.status(429).json({
+        error: `Muitas tentativas para esta conta. Aguarde ${retrySec}s antes de tentar novamente.`,
+        retryAfterSeconds: retrySec,
+      });
+    }
     const user = db.prepare('SELECT * FROM auth_users WHERE email = ?').get(email);
     if (!user || !verifyPassword(password, user.password_hash)) {
+      loginFailureLimiter.fail(accountKey);
       logAudit('login_fail', req, email, 'Credenciais inválidas');
       return res.status(401).json({ error: 'E-mail ou senha incorretos.' });
     }
+    loginFailureLimiter.clear(accountKey);
     const token = createSession(user.id, req);
     setSessionCookie(req, res, token);
     logAudit('login_ok', req, user.email, 'Login realizado');
